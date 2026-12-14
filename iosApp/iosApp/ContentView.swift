@@ -14,6 +14,11 @@ struct ComposeView: UIViewControllerRepresentable {
 struct ContentView: View {
     var body: some View {
         // Compose kendi kenar boşluklarını (status bar, home indicator) yönetir.
-        ComposeView().ignoresSafeArea(.all)
+        ComposeView()
+            .ignoresSafeArea(.all)
+            // Raf daveti bağlantıları (ourshelf://j/<kod>) ortak koda iletilir.
+            .onOpenURL { url in
+                _ = DeepLinks.shared.handle(url: url.absoluteString)
+            }
     }
 }

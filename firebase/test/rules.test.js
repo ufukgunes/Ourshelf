@@ -25,11 +25,15 @@ const day = 24 * 60 * 60 * 1000;
 const future = () => Timestamp.fromMillis(Date.now() + 7 * day);
 const past = () => Timestamp.fromMillis(Date.now() - day);
 
+const liveRules = readFileSync('firestore.rules', 'utf8');
+// Testlerin çoğu abonelik dönemindeki davranışı doğrular: erken erişim kapalıymış gibi çalıştırılır.
+const paidRules = liveRules.replace(/function earlyAccess\(\) \{\s*return true;/, 'function earlyAccess() {\n      return false;');
+if (paidRules === liveRules) throw new Error('earlyAccess() switch not found in firestore.rules');
+
+const loadRules = (rules) => initializeTestEnvironment({ projectId: 'demo-ourshelf', firestore: { rules } });
+
 beforeAll(async () => {
-  env = await initializeTestEnvironment({
-    projectId: 'demo-ourshelf',
-    firestore: { rules: readFileSync('firestore.rules', 'utf8') },
-  });
+  env = await loadRules(paidRules);
 });
 afterAll(async () => env.cleanup());
 beforeEach(async () => env.clearFirestore());
@@ -63,6 +67,12 @@ describe('users', () => {
     await assertFails(updateDoc(doc(db('bob'), 'users/bob'), { plus: true }));
     await assertSucceeds(updateDoc(doc(db('bob'), 'users/bob'), { displayName: 'Bobby' }));
     await assertFails(getDoc(doc(db('eve'), 'users/bob')));
+  });
+
+  test('kullanıcı yalnızca kendi profilini silebilir', async () => {
+    await seed((f) => setDoc(doc(f, 'users/bob'), { displayName: 'Bob' }));
+    await assertFails(deleteDoc(doc(db('eve'), 'users/bob')));
+    await assertSucceeds(deleteDoc(doc(db('bob'), 'users/bob')));
   });
 });
 
@@ -176,11 +186,21 @@ describe('raf içeriği', () => {
     await assertFails(updateDoc(doc(db('bob'), 'shelves/s1/items/i1'), { addedBy: 'bob' }));
   });
 
+  test('"bana göre değil" (pas) oyu da yalnızca kendi adına', async () => {
+    await seedShelf({ members: ['alice', 'bob'] });
+    await seed((f) => setDoc(doc(f, 'shelves/s1/items/i1'), item('alice')));
+    await assertSucceeds(updateDoc(doc(db('bob'), 'shelves/s1/items/i1'), { 'votes.bob': false }));
+    await assertFails(updateDoc(doc(db('bob'), 'shelves/s1/items/i1'), { 'votes.alice': false }));
+  });
+
   test('aktivite yalnızca kendi adına yazılır ve değiştirilemez', async () => {
     await seedShelf({ members: ['alice', 'bob'] });
     await assertSucceeds(setDoc(doc(db('bob'), 'shelves/s1/activity/a1'), { actorUid: 'bob', type: 'added' }));
     await assertFails(setDoc(doc(db('bob'), 'shelves/s1/activity/a2'), { actorUid: 'alice', type: 'added' }));
     await assertFails(updateDoc(doc(db('bob'), 'shelves/s1/activity/a1'), { type: 'x' }));
+    // Yalnızca raf sahibi (raf silinirken) aktiviteyi temizleyebilir.
+    await assertFails(deleteDoc(doc(db('bob'), 'shelves/s1/activity/a1')));
+    await assertSucceeds(deleteDoc(doc(db('alice'), 'shelves/s1/activity/a1')));
   });
 });
 
@@ -208,5 +228,26 @@ describe('üyelik değişiklikleri', () => {
     await seedShelf();
     await assertFails(getDoc(doc(db(null), 'shelves/s1')));
     await assertFails(getDoc(doc(db(null), 'invites/x')));
+  });
+});
+
+// Bu blok dosyanın SONUNDA kalmalı: yayındaki kuralları (erken erişim açık) yükler.
+describe('erken erişim (yayındaki kurallar)', () => {
+  beforeAll(async () => {
+    env = await loadRules(liveRules);
+  });
+
+  test('abone olmayan da raf kurabilir; diğer kurallar aynen geçerli', async () => {
+    await assertSucceeds(setDoc(doc(db('bob'), 'shelves/free'), {
+      name: 'Ücretsiz raf', emoji: '📚', ownerUid: 'bob', memberUids: ['bob'], memberNames: { bob: 'Bob' },
+    }));
+    // Başkası adına raf kurulamaz; davetsiz katılınamaz.
+    await assertFails(setDoc(doc(db('eve'), 'shelves/fake'), {
+      name: 'x', emoji: '📚', ownerUid: 'bob', memberUids: ['bob'], memberNames: { bob: 'Bob' },
+    }));
+    await assertFails(updateDoc(doc(db('eve'), 'shelves/free'), {
+      memberUids: arrayUnion('eve'), 'memberNames.eve': 'Eve',
+    }));
+    await assertFails(getDoc(doc(db('eve'), 'shelves/free')));
   });
 });

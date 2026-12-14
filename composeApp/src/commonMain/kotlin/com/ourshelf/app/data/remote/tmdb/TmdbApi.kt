@@ -31,6 +31,10 @@ class TmdbApi(private val client: HttpClient) {
             parameter("language", language); parameter("append_to_response", "watch/providers")
         }.body()
 
+    /** Haftanın popüler film ve dizileri (eşleşme modunun keşif destesi). */
+    suspend fun trending(language: String): TmdbPage<TmdbTrendingItem> =
+        client.get("trending/all/week") { parameter("language", language) }.body()
+
     /** IMDb kimliğinden (tt…) TMDB kaydını bulur. */
     suspend fun findByImdbId(imdbId: String, language: String): TmdbFindResponse =
         client.get("find/$imdbId") {
@@ -67,6 +71,19 @@ data class TmdbTvSummary(
     val overview: String? = null,
     @SerialName("poster_path") val posterPath: String? = null,
     @SerialName("backdrop_path") val backdropPath: String? = null,
+    @SerialName("first_air_date") val firstAirDate: String? = null,
+)
+
+@Serializable
+data class TmdbTrendingItem(
+    val id: Long,
+    @SerialName("media_type") val mediaType: String = "",
+    val title: String? = null,
+    val name: String? = null,
+    val overview: String? = null,
+    @SerialName("poster_path") val posterPath: String? = null,
+    @SerialName("backdrop_path") val backdropPath: String? = null,
+    @SerialName("release_date") val releaseDate: String? = null,
     @SerialName("first_air_date") val firstAirDate: String? = null,
 )
 

@@ -32,10 +32,23 @@ data class SharedItem(
     val addedByName: String,
     /** "Ben de varım" diyen üyeler. */
     val votes: Set<String>,
+    /** "Bana göre değil" diyen üyeler (eşleşme modunda sola kaydıranlar). */
+    val passes: Set<String> = emptySet(),
     /** Bitiren üyeler ve zamanları. */
     val completedBy: Map<String, Instant?>,
     val addedAt: Instant?,
-)
+) {
+    /** Kişisel kütüphaneye eklemek ya da aramada göstermek için. */
+    fun toSearchResult() = MediaSearchResult(
+        externalId = externalId,
+        mediaType = mediaType,
+        title = title,
+        subtitle = subtitle,
+        posterUrl = posterUrl,
+        releaseYear = releaseYear,
+        lengthValue = lengthValue,
+    )
+}
 
 enum class ActivityType { CREATED, JOINED, ADDED, REMOVED, COMPLETED, LEFT }
 
@@ -61,6 +74,9 @@ class SharedShelfRepository(
     private val random: Random = Random.Default,
 ) {
     val isAvailable: Boolean get() = config.isConfigured
+
+    /** Bu cihazda bir paylaşım hesabı var mı? (Yoksa hiçbir ağ isteği yapılmaz, hesap da açılmaz.) */
+    suspend fun hasAccount(): Boolean = auth.currentUid() != null
 
     suspend fun myUid(): String = auth.session().uid
 
@@ -182,8 +198,27 @@ class SharedShelfRepository(
         )
     }
 
+    /** Rafı içeriğiyle birlikte siler (yalnızca sahibi). */
     suspend fun deleteShelf(shelfId: String) {
+        val children = (firestore.list("shelves/$shelfId/items") + firestore.list("shelves/$shelfId/activity"))
+            .map { FsWrite.Delete(it.path) }
+        children.chunked(DELETE_BATCH).forEach { firestore.commit(it) }
         firestore.commit(listOf(FsWrite.Delete("shelves/$shelfId")))
+    }
+
+    /**
+     * Paylaşım hesabını ve verilerini siler: sahibi olduğum raflar silinir, diğerlerinden ayrılırım,
+     * profilim ve kimlik hesabım kaldırılır. Kişisel kütüphane (cihazda) bundan etkilenmez.
+     */
+    suspend fun deleteAccount() {
+        if (!hasAccount()) return
+        val uid = myUid()
+        myShelves().forEach { shelf ->
+            if (shelf.ownerUid == uid) deleteShelf(shelf.id)
+            else leave(shelf.id, shelf.members.firstOrNull { it.uid == uid }?.name.orEmpty())
+        }
+        runCatching { firestore.commit(listOf(FsWrite.Delete("users/$uid"))) }
+        auth.deleteAccount()
     }
 
     // ---- Eserler --------------------------------------------------------------------------------
@@ -224,13 +259,14 @@ class SharedShelfRepository(
         logActivity(shelfId, ActivityType.ADDED, myName, result.title)
     }
 
-    suspend fun setVote(shelfId: String, itemId: String, wantIt: Boolean) {
+    /** [wantIt]: true = "ben de varım", false = "bana göre değil", null = oyu geri al. */
+    suspend fun setVote(shelfId: String, itemId: String, wantIt: Boolean?) {
         val uid = myUid()
         firestore.commit(
             listOf(
                 FsWrite.Set(
                     path = "shelves/$shelfId/items/$itemId",
-                    fields = if (wantIt) mapOf("votes.$uid" to true) else emptyMap(),
+                    fields = if (wantIt != null) mapOf("votes.$uid" to wantIt) else emptyMap(),
                     mask = listOf("votes.$uid"),
                     mustExist = true,
                 ),
@@ -327,6 +363,7 @@ class SharedShelfRepository(
         addedBy = doc.string("addedBy").orEmpty(),
         addedByName = doc.string("addedByName").orEmpty(),
         votes = doc.map("votes").filterValues { it == true }.keys,
+        passes = doc.map("votes").filterValues { it == false }.keys,
         completedBy = doc.map("completedBy").mapValues { it.value as? Instant },
         addedAt = doc.instant("addedAt"),
     )
@@ -342,6 +379,7 @@ class SharedShelfRepository(
 
     companion object {
         val INVITE_TTL = 14.days
+        private const val DELETE_BATCH = 300
 
         /** Eser kimliği belge kimliğine çevrilir ("tmdb:movie:550" → "tmdb_movie_550"); aynı eser bir kez eklenir. */
         fun itemId(externalId: String) = externalId.replace(Regex("[^A-Za-z0-9_-]"), "_")

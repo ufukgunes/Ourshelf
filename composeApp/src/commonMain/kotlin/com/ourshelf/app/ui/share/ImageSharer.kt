@@ -10,3 +10,11 @@ fun interface ImageSharer {
 
 @Composable
 expect fun rememberImageSharer(): ImageSharer
+
+/** Düz metni (ör. raf daveti) sistemin paylaşım menüsüyle paylaşır. */
+fun interface TextSharer {
+    fun share(text: String)
+}
+
+@Composable
+expect fun rememberTextSharer(): TextSharer

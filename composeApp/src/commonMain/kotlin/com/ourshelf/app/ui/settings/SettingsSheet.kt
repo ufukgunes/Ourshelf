@@ -1,6 +1,12 @@
 package com.ourshelf.app.ui.settings
 
 import com.ourshelf.app.resources.Res
+import com.ourshelf.app.resources.action_cancel
+import com.ourshelf.app.resources.action_delete
+import com.ourshelf.app.resources.settings_sharing
+import com.ourshelf.app.resources.settings_sharing_delete
+import com.ourshelf.app.resources.settings_sharing_delete_confirm
+import com.ourshelf.app.resources.settings_sharing_delete_desc
 import com.ourshelf.app.resources.attribution_justwatch
 import com.ourshelf.app.resources.attribution_sources
 import com.ourshelf.app.resources.attribution_tmdb
@@ -20,7 +26,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
@@ -41,7 +53,10 @@ fun SettingsSheet(
     onHapticsChange: (Boolean) -> Unit,
     onMotionChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
+    hasSharingAccount: Boolean = false,
+    onDeleteSharingData: () -> Unit = {},
 ) {
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
             Text(stringResource(Res.string.settings_title), style = MaterialTheme.typography.headlineSmall)
@@ -63,6 +78,19 @@ fun SettingsSheet(
                 enabled = systemAnimationsEnabled,
                 onCheckedChange = onMotionChange,
             )
+            if (hasSharingAccount) {
+                HorizontalDivider(Modifier.padding(vertical = 16.dp))
+                Text(stringResource(Res.string.settings_sharing), style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    stringResource(Res.string.settings_sharing_delete_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(onClick = { confirmDelete = true }) {
+                    Text(stringResource(Res.string.settings_sharing_delete), color = MaterialTheme.colorScheme.error)
+                }
+            }
             HorizontalDivider(Modifier.padding(vertical = 16.dp))
             Text(stringResource(Res.string.settings_sources), style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(6.dp))
@@ -76,6 +104,31 @@ fun SettingsSheet(
             }
         }
     }
+    if (confirmDelete) {
+        DeleteSharingDialog(
+            onConfirm = {
+                confirmDelete = false
+                onDeleteSharingData()
+                onDismiss()
+            },
+            onDismiss = { confirmDelete = false },
+        )
+    }
+}
+
+@Composable
+private fun DeleteSharingDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.settings_sharing_delete_confirm)) },
+        text = { Text(stringResource(Res.string.settings_sharing_delete_desc)) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(stringResource(Res.string.action_delete), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) } },
+    )
 }
 
 @Composable

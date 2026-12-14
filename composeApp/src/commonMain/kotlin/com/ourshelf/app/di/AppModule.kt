@@ -7,6 +7,12 @@ import coil3.network.ktor3.KtorNetworkFetcherFactory
 import coil3.request.crossfade
 import com.ourshelf.app.Secrets
 import com.ourshelf.app.core.model.MediaType
+import com.ourshelf.app.data.cloud.AuthClient
+import com.ourshelf.app.data.cloud.CloudConfig
+import com.ourshelf.app.data.cloud.DataStoreSessionStore
+import com.ourshelf.app.data.cloud.FirestoreClient
+import com.ourshelf.app.data.cloud.SessionStore
+import com.ourshelf.app.data.cloud.SharedShelfRepository
 import com.ourshelf.app.data.image.CoilPosterProcessor
 import com.ourshelf.app.data.image.PosterProcessor
 import com.ourshelf.app.data.local.OurshelfDatabase
@@ -36,6 +42,9 @@ import com.ourshelf.app.ui.roulette.RouletteViewModel
 import com.ourshelf.app.ui.search.SearchViewModel
 import com.ourshelf.app.ui.shelf.ManageShelvesViewModel
 import com.ourshelf.app.ui.shelf.ShelfViewModel
+import com.ourshelf.app.ui.together.MatchViewModel
+import com.ourshelf.app.ui.together.SharedShelfViewModel
+import com.ourshelf.app.ui.together.TogetherViewModel
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpTimeout
@@ -57,6 +66,9 @@ import kotlin.time.Clock
 
 /** Uygulama ömrü boyunca yaşayan coroutine kapsamı (ekran kapansa da bitmesi gereken işler için). */
 val AppScope = named("appScope")
+
+/** Firebase REST çağrıları için, hata durumunda istisna fırlatmayan HTTP istemcisi. */
+val CloudHttp = named("cloudHttp")
 
 /** Platform modülü: veritabanı builder'ı, DataStore, HTTP motoru ve Coil PlatformContext sağlar. */
 expect val platformModule: Module
@@ -157,13 +169,24 @@ val appModule = module {
     single { CollectionRepository(get(), get()) }
     single { SearchRepository(get()) }
 
+    // Paylaşılan raflar (Firebase REST). Hata kodlarını istemciler kendisi yorumladığı için expectSuccess kapalı.
+    single(CloudHttp) { get<HttpClient>().config { expectSuccess = false } }
+    single { CloudConfig.fromSecrets() }
+    single<SessionStore> { DataStoreSessionStore(get()) }
+    single { AuthClient(get(CloudHttp), get(), get(), get()) }
+    single { FirestoreClient(get(CloudHttp), get(), get()) }
+    single { SharedShelfRepository(get(), get(), get(), get()) }
+
     viewModelOf(::AppViewModel)
     viewModelOf(::LoungeViewModel)
     viewModelOf(::SearchViewModel)
     viewModel { DetailViewModel(get(), get(), get(), get(AppScope)) }
     viewModelOf(::ShelfViewModel)
     viewModelOf(::ManageShelvesViewModel)
-    viewModel { RouletteViewModel(get(), get(), get()) }
+    viewModel { RouletteViewModel(get(), get(), get(), get()) }
+    viewModelOf(::TogetherViewModel)
+    viewModelOf(::SharedShelfViewModel)
+    viewModelOf(::MatchViewModel)
     viewModelOf(::LogbookViewModel)
     viewModel { params -> ShareIntakeViewModel(params.get(), get(), get(), get()) }
 }

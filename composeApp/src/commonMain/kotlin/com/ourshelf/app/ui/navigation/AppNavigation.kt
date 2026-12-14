@@ -72,6 +72,13 @@ import com.ourshelf.app.ui.settings.SettingsSheet
 import com.ourshelf.app.ui.logbook.LogbookRoute as LogbookScreenRoute
 import com.ourshelf.app.ui.roulette.RouletteRoute as RouletteScreenRoute
 import com.ourshelf.app.ui.shelf.ManageShelvesRoute as ManageShelvesScreenRoute
+import com.ourshelf.app.ui.together.MatchRoute as MatchScreenRoute
+import com.ourshelf.app.ui.together.SharedShelfRoute as SharedShelfScreenRoute
+import com.ourshelf.app.ui.together.TogetherDialogs
+import com.ourshelf.app.ui.together.TogetherSection
+import com.ourshelf.app.ui.together.TogetherViewModel
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.ourshelf.app.ui.shelf.ShelfRoute as ShelfScreenRoute
 import com.ourshelf.app.ui.detail.DetailRoute as DetailScreenRoute
 import com.ourshelf.app.ui.lounge.LoungeRoute as LoungeScreenRoute
@@ -106,7 +113,15 @@ data object ManageShelvesRoute
 
 /** [collectionId] null ise tüm "Sıradakiler"den seçer. */
 @Serializable
-data class RouletteRoute(val collectionId: String? = null)
+data class RouletteRoute(val collectionId: String? = null, val sharedShelfId: String? = null)
+
+/** Paylaşılan ("bizim") raf. */
+@Serializable
+data class SharedShelfRoute(val shelfId: String)
+
+/** Paylaşılan rafın eşleşme modu. */
+@Serializable
+data class MatchRoute(val shelfId: String)
 
 private data class TopLevelDestination(val route: Any, val icon: ImageVector, val labelRes: StringResource)
 
@@ -142,6 +157,8 @@ private fun AppRoot(appViewModel: AppViewModel = koinViewModel()) {
         hapticsEnabled = prefs.hapticsEnabled,
     )
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    val hasSharingAccount by appViewModel.hasSharingAccount.collectAsStateWithLifecycle()
+    LaunchedEffect(showSettings) { if (showSettings) appViewModel.refreshSharingAccount() }
 
     CompositionLocalProvider(LocalMotionSettings provides motion) {
         if (!prefs.onboardingCompleted) {
@@ -155,6 +172,8 @@ private fun AppRoot(appViewModel: AppViewModel = koinViewModel()) {
                 systemAnimationsEnabled = systemAnimations,
                 onHapticsChange = appViewModel::setHapticsEnabled,
                 onMotionChange = appViewModel::setMotionEffectsEnabled,
+                hasSharingAccount = hasSharingAccount,
+                onDeleteSharingData = appViewModel::deleteSharingData,
                 onDismiss = { showSettings = false },
             )
         }
@@ -202,6 +221,19 @@ private fun UnwindNavHost(appViewModel: AppViewModel, onOpenSettings: () -> Unit
     val openItem: (String, String?) -> Unit = { id, key -> navController.navigate(DetailRoute(id, key)) }
     val openShelf: (String) -> Unit = { navController.navigate(ShelfRoute(it)) }
 
+    // "Bizim raflar": Activity ömründe tek örnek; davet bağlantısı hangi ekranda gelirse gelsin pencere açılır.
+    val togetherViewModel: TogetherViewModel = koinViewModel()
+    val togetherState by togetherViewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(togetherViewModel) {
+        togetherViewModel.openedShelf.collect { shelfId -> navController.navigate(SharedShelfRoute(shelfId)) }
+    }
+    TogetherDialogs(
+        state = togetherState,
+        onDismiss = togetherViewModel::dismissDialog,
+        onCreate = togetherViewModel::create,
+        onJoin = togetherViewModel::join,
+    )
+
     Scaffold(
         // İç ekranlar kendi status bar boşluklarını yönetir.
         contentWindowInsets = WindowInsets(0),
@@ -219,8 +251,22 @@ private fun UnwindNavHost(appViewModel: AppViewModel, onOpenSettings: () -> Unit
             CompositionLocalProvider(LocalSharedTransitionScope provides this) {
                 NavHost(navController = navController, startDestination = LoungeRoute) {
                     composable<LoungeRoute> {
+                        // Lounge'a her dönüşte paylaşılan raf listesi tazelenir.
+                        LifecycleResumeEffect(togetherViewModel) {
+                            togetherViewModel.refresh()
+                            onPauseOrDispose { }
+                        }
                         WithVisibilityScope {
                             LoungeScreenRoute(
+                                together = {
+                                    TogetherSection(
+                                        state = togetherState,
+                                        onOpenShelf = { navController.navigate(SharedShelfRoute(it)) },
+                                        onCreate = togetherViewModel::openCreate,
+                                        onJoin = { togetherViewModel.openJoin() },
+                                        onRetry = togetherViewModel::refresh,
+                                    )
+                                },
                                 onOpenItem = openItem,
                                 onOpenSearch = {
                                     navController.navigate(SearchRoute) {
@@ -307,6 +353,18 @@ private fun UnwindNavHost(appViewModel: AppViewModel, onOpenSettings: () -> Unit
                                 onOpenItem = { navController.navigate(DetailRoute(it)) },
                             )
                         }
+                    }
+                    composable<SharedShelfRoute> {
+                        WithVisibilityScope {
+                            SharedShelfScreenRoute(
+                                onBack = { navController.popBackStack() },
+                                onMatch = { navController.navigate(MatchRoute(it)) },
+                                onRoulette = { navController.navigate(RouletteRoute(sharedShelfId = it)) },
+                            )
+                        }
+                    }
+                    composable<MatchRoute> {
+                        WithVisibilityScope { MatchScreenRoute(onBack = { navController.popBackStack() }) }
                     }
                     composable<ManageShelvesRoute> {
                         WithVisibilityScope {

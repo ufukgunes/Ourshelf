@@ -1,5 +1,9 @@
 package com.ourshelf.app.data.cloud
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import io.ktor.client.HttpClient
 import io.ktor.client.request.forms.submitForm
 import io.ktor.client.request.parameter
@@ -11,6 +15,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.http.parameters
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -33,6 +38,22 @@ data class CloudSession(
 interface SessionStore {
     suspend fun load(): CloudSession?
     suspend fun save(session: CloudSession?)
+}
+
+/** Oturumu DataStore'da saklar; uygulama yeniden açıldığında aynı anonim hesap kullanılır. */
+class DataStoreSessionStore(private val dataStore: DataStore<Preferences>) : SessionStore {
+    private val key = stringPreferencesKey("cloud_session")
+    private val json = Json { ignoreUnknownKeys = true }
+
+    override suspend fun load(): CloudSession? =
+        dataStore.data.first()[key]?.let { runCatching { json.decodeFromString(CloudSession.serializer(), it) }.getOrNull() }
+
+    override suspend fun save(session: CloudSession?) {
+        dataStore.edit { prefs ->
+            if (session == null) prefs.remove(key)
+            else prefs[key] = json.encodeToString(CloudSession.serializer(), session)
+        }
+    }
 }
 
 class InMemorySessionStore : SessionStore {
@@ -71,6 +92,18 @@ class AuthClient(
         }
         store.save(fresh)
         fresh
+    }
+
+    /** Kimlik hesabını sunucudan siler ve cihazdaki oturumu temizler. */
+    suspend fun deleteAccount() {
+        val current = session()
+        val response = http.post("${config.identityBase}/v1/accounts:delete") {
+            parameter("key", config.apiKey)
+            contentType(ContentType.Application.Json)
+            setBody("""{"idToken":"${current.idToken}"}""")
+        }
+        if (!response.status.isSuccess()) throw CloudException.Server(response.status.value, response.bodyAsText().take(300))
+        mutex.withLock { store.save(null) }
     }
 
     private suspend fun signUpAnonymously(): CloudSession {

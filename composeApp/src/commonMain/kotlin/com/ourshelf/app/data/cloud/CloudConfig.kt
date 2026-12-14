@@ -21,7 +21,15 @@ data class CloudConfig(
     val documentsRoot: String get() = "projects/$projectId/databases/(default)/documents"
 
     companion object {
-        fun fromSecrets() = CloudConfig(projectId = Secrets.FIREBASE_PROJECT_ID, apiKey = platformApiKey())
+        /**
+         * Normalde gerçek Firebase projesi. `local.properties`'te `FIREBASE_EMULATOR_HOST` doluysa (yalnızca
+         * geliştirme) yerel Firebase Emulator kullanılır; telefonda `adb reverse` ile `127.0.0.1` verilir.
+         */
+        fun fromSecrets(): CloudConfig {
+            val emulatorHost = Secrets.FIREBASE_EMULATOR_HOST
+            return if (emulatorHost.isNotBlank()) emulator(emulatorHost)
+            else CloudConfig(projectId = Secrets.FIREBASE_PROJECT_ID, apiKey = platformApiKey())
+        }
 
         /** Firebase Emulator Suite (firebase/firebase.json'daki portlar). */
         fun emulator(host: String = "localhost", projectId: String = "demo-ourshelf") = CloudConfig(

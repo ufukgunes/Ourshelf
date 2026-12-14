@@ -37,6 +37,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -93,6 +95,7 @@ fun LoungeRoute(
     onManageShelves: () -> Unit,
     onOpenSettings: () -> Unit,
     onPickForMe: () -> Unit,
+    together: @Composable () -> Unit = {},
     viewModel: LoungeViewModel = koinViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -105,6 +108,7 @@ fun LoungeRoute(
         onOpenSettings = onOpenSettings,
         onCreateShelf = viewModel::createShelf,
         onPickForMe = onPickForMe,
+        together = together,
     )
 }
 
@@ -119,6 +123,8 @@ fun LoungeScreen(
     onOpenSettings: () -> Unit,
     onCreateShelf: (String, String) -> Unit,
     onPickForMe: () -> Unit = {},
+    /** "Bizim raflar" bölümü (paylaşılan raflar); gezinme katmanından verilir. */
+    together: @Composable () -> Unit = {},
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     var showNewShelf by rememberSaveable { mutableStateOf(false) }
@@ -156,6 +162,7 @@ fun LoungeScreen(
                 CircularProgressIndicator()
             }
             state.isEmpty -> EmptyLounge(
+                together = together,
                 modifier = Modifier.padding(padding),
                 onOpenSearch = onOpenSearch,
                 onCreateShelf = { showNewShelf = true },
@@ -191,6 +198,7 @@ fun LoungeScreen(
                         }
                     }
                 }
+                item(key = "together") { together() }
                 item(key = "shelves-header") {
                     SectionHeader(
                         title = stringResource(Res.string.lounge_shelves),
@@ -441,12 +449,18 @@ private fun PinBadge(modifier: Modifier) {
 }
 
 @Composable
-private fun EmptyLounge(modifier: Modifier, onOpenSearch: () -> Unit, onCreateShelf: () -> Unit) {
-    Column(
-        modifier = modifier.fillMaxSize().padding(32.dp),
-        verticalArrangement = Arrangement.Center,
+private fun EmptyLounge(
+    modifier: Modifier,
+    onOpenSearch: () -> Unit,
+    onCreateShelf: () -> Unit,
+    together: @Composable () -> Unit,
+) {
+    // Kütüphane boşken de "Bizim raflar" görünür: davetle gelen biri ilk iş bir rafa katılabilir.
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+      ) {
         Text("🛋️", style = MaterialTheme.typography.displayMedium)
         Spacer(Modifier.height(16.dp))
         Text(
@@ -470,5 +484,8 @@ private fun EmptyLounge(modifier: Modifier, onOpenSearch: () -> Unit, onCreateSh
         TextButton(onClick = onCreateShelf) {
             Text(stringResource(Res.string.lounge_new_shelf))
         }
+      }
+      together()
+      Spacer(Modifier.height(24.dp))
     }
 }

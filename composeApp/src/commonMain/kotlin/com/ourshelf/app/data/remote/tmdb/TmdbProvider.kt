@@ -42,6 +42,10 @@ class TmdbProvider(
         }
     }
 
+    suspend fun trending(): Result<List<MediaSearchResult>> = suspendRunCatching {
+        api.trending(language).results.mapNotNull { it.toResult() }
+    }
+
     suspend fun findByImdbId(imdbId: String): Result<List<MediaSearchResult>> = suspendRunCatching {
         val found = api.findByImdbId(imdbId, language)
         found.movieResults.map { it.toResult() } + found.tvResults.map { it.toResult() }
@@ -60,6 +64,26 @@ class TmdbProvider(
 
 /** v4 token'lar uzun JWT'lerdir; v3 anahtarları 32 karakterlik hex'tir. */
 fun isTmdbBearerToken(key: String): Boolean = key.length > 40
+
+/** Yalnızca film ve diziler; kişi vb. sonuçlar atlanır. */
+internal fun TmdbTrendingItem.toResult(): MediaSearchResult? {
+    val type = when (mediaType) {
+        "movie" -> MediaType.MOVIE
+        "tv" -> MediaType.TV_SHOW
+        else -> return null
+    }
+    val year = (releaseDate ?: firstAirDate).yearOrNull()
+    return MediaSearchResult(
+        externalId = TmdbProvider.externalId(type, id),
+        mediaType = type,
+        title = (title ?: name).orEmpty().ifBlank { return null },
+        subtitle = subtitleOf(year),
+        posterUrl = TmdbProvider.poster(posterPath),
+        backdropUrl = TmdbProvider.backdrop(backdropPath),
+        releaseYear = year,
+        overview = overview?.takeIf { it.isNotBlank() },
+    )
+}
 
 internal fun TmdbMovieSummary.toResult() = MediaSearchResult(
     externalId = TmdbProvider.externalId(MediaType.MOVIE, id),

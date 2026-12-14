@@ -64,6 +64,9 @@ import com.ourshelf.app.resources.roulette_count
 import com.ourshelf.app.resources.roulette_empty_body
 import com.ourshelf.app.resources.roulette_empty_filtered
 import com.ourshelf.app.resources.roulette_empty_title
+import com.ourshelf.app.resources.roulette_shared_empty_body
+import com.ourshelf.app.resources.roulette_shared_empty_title
+import com.ourshelf.app.resources.roulette_shared_subtitle
 import com.ourshelf.app.resources.roulette_from_backlog
 import com.ourshelf.app.resources.roulette_from_shelf
 import com.ourshelf.app.resources.roulette_open
@@ -111,11 +114,9 @@ fun RouletteRoute(
         onTypeChange = viewModel::setType,
         onShortChange = viewModel::setShortOnly,
         pickWinner = viewModel::pickWinner,
-        onStartNow = { item ->
-            viewModel.startNow(item)
-            onOpenItem(item.id)
-        },
-        onOpenItem = { onOpenItem(it.id) },
+        onStartNow = { item -> viewModel.startNow(item) { localId -> onOpenItem(localId) } },
+        // Ortak çarktaki eserler kişisel kütüphanede olmayabilir; "Detay" yalnızca kişisel çarkta gösterilir.
+        onOpenItem = if (state.isShared) null else { item -> onOpenItem(item.id) },
     )
 }
 
@@ -127,7 +128,7 @@ fun RouletteScreen(
     onShortChange: (Boolean) -> Unit,
     pickWinner: (Int) -> Int,
     onStartNow: (MediaItem) -> Unit,
-    onOpenItem: (MediaItem) -> Unit,
+    onOpenItem: ((MediaItem) -> Unit)?,
 ) {
     val motion = LocalMotionSettings.current
     val haptics = rememberHaptics()
@@ -194,8 +195,14 @@ fun RouletteScreen(
                         Column {
                             Text(stringResource(Res.string.roulette_title))
                             Text(
-                                state.shelfName?.let { stringResource(Res.string.roulette_from_shelf, it) }
-                                    ?: stringResource(Res.string.roulette_from_backlog),
+                                when {
+                                    state.isShared -> listOfNotNull(
+                                        state.shelfName,
+                                        stringResource(Res.string.roulette_shared_subtitle),
+                                    ).joinToString(" · ")
+                                    state.shelfName != null -> stringResource(Res.string.roulette_from_shelf, state.shelfName)
+                                    else -> stringResource(Res.string.roulette_from_backlog)
+                                },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -217,7 +224,7 @@ fun RouletteScreen(
                 FilterRow(state, enabled = !spinning, onTypeChange = onTypeChange, onShortChange = onShortChange)
 
                 if (!state.isLoading && items.isEmpty()) {
-                    EmptyRoulette(filtered = state.pool.isNotEmpty(), modifier = Modifier.weight(1f))
+                    EmptyRoulette(filtered = state.pool.isNotEmpty(), shared = state.isShared, modifier = Modifier.weight(1f))
                     return@Column
                 }
 
@@ -340,7 +347,7 @@ private fun ResultBlock(
     winner: MediaItem?,
     centered: MediaItem?,
     onStartNow: (MediaItem) -> Unit,
-    onOpen: (MediaItem) -> Unit,
+    onOpen: ((MediaItem) -> Unit)?,
 ) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 24.dp).height(150.dp),
@@ -376,7 +383,9 @@ private fun ResultBlock(
         AnimatedVisibility(visible = winner != null, enter = fadeIn(), exit = fadeOut()) {
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 winner?.let { w ->
-                    OutlinedButton(onClick = { onOpen(w) }) { Text(stringResource(Res.string.roulette_open)) }
+                    if (onOpen != null) {
+                        OutlinedButton(onClick = { onOpen(w) }) { Text(stringResource(Res.string.roulette_open)) }
+                    }
                     Button(onClick = { onStartNow(w) }) { Text(stringResource(Res.string.roulette_start_now)) }
                 }
             }
@@ -385,7 +394,7 @@ private fun ResultBlock(
 }
 
 @Composable
-private fun EmptyRoulette(filtered: Boolean, modifier: Modifier) {
+private fun EmptyRoulette(filtered: Boolean, shared: Boolean, modifier: Modifier) {
     Column(
         modifier.fillMaxWidth().padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -394,14 +403,20 @@ private fun EmptyRoulette(filtered: Boolean, modifier: Modifier) {
         Text("🎲", style = MaterialTheme.typography.displayMedium)
         Spacer(Modifier.height(12.dp))
         Text(
-            stringResource(if (filtered) Res.string.roulette_empty_filtered else Res.string.roulette_empty_title),
+            stringResource(
+                when {
+                    filtered -> Res.string.roulette_empty_filtered
+                    shared -> Res.string.roulette_shared_empty_title
+                    else -> Res.string.roulette_empty_title
+                },
+            ),
             style = MaterialTheme.typography.titleLarge,
             textAlign = TextAlign.Center,
         )
         if (!filtered) {
             Spacer(Modifier.height(6.dp))
             Text(
-                stringResource(Res.string.roulette_empty_body),
+                stringResource(if (shared) Res.string.roulette_shared_empty_body else Res.string.roulette_empty_body),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

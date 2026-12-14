@@ -216,6 +216,85 @@
     <string name="intake_added">Added</string>
     <string name="intake_close">Close</string>
 
+    <!-- Together (shared shelves) -->
+    <string name="together_title">Our shelves</string>
+    <string name="together_intro">Build a shelf with your partner, friends or family. Everyone adds, votes and picks together.</string>
+    <string name="together_create">New shared shelf</string>
+    <string name="together_join">Join with a code</string>
+    <string name="together_early_access">Free during early access.</string>
+    <string name="together_load_failed">Couldn’t load your shared shelves.</string>
+    <string name="together_error_network">Couldn’t reach the server. Check your connection and try again.</string>
+    <string name="together_error_invite">This invite isn’t valid or has expired.</string>
+    <string name="together_error_plus">Creating shared shelves requires Ourshelf+.</string>
+    <string name="together_your_name">Your name</string>
+    <string name="together_your_name_hint">How others will see you</string>
+    <string name="together_join_code">Invite code or link</string>
+    <string name="together_join_action">Join</string>
+    <string name="shared_invite">Invite</string>
+    <string name="shared_invite_title">Invite to %1$s</string>
+    <string name="shared_invite_body">Anyone with this code can join for free. It’s valid for 14 days.</string>
+    <string name="shared_invite_share">Share invite</string>
+    <string name="shared_invite_failed">Couldn’t create an invite. Check your connection.</string>
+    <string name="shared_invite_message">Join my “%1$s” shelf on Ourshelf: %2$s — code: %3$s</string>
+    <string name="shared_add">Add</string>
+    <string name="shared_add_title">Add to shelf</string>
+    <string name="shared_add_hint">Search, or pick from your library</string>
+    <string name="shared_add_library">From your library</string>
+    <string name="shared_add_results">Results</string>
+    <string name="shared_add_empty">Nothing to show yet. Try searching.</string>
+    <string name="shared_match">Match</string>
+    <string name="shared_everyone_wants">Everyone’s in</string>
+    <string name="shared_up_for_vote">Up for a vote</string>
+    <string name="shared_finished">Finished</string>
+    <string name="shared_added_by">Added by %1$s</string>
+    <string name="shared_vote_in">I’m in</string>
+    <string name="shared_votes">%1$d/%2$d in</string>
+    <string name="shared_mark_done">Mark as done</string>
+    <string name="shared_done_by">Finished by %1$s</string>
+    <string name="shared_more">More</string>
+    <string name="shared_empty_title">Nothing here yet</string>
+    <string name="shared_empty_body">Add the first title, then invite someone to vote on it.</string>
+    <string name="shared_activity">Recent activity</string>
+    <string name="activity_created">%1$s created the shelf</string>
+    <string name="activity_joined">%1$s joined</string>
+    <string name="activity_added">%1$s added %2$s</string>
+    <string name="activity_removed">%1$s removed %2$s</string>
+    <string name="activity_completed">%1$s finished %2$s</string>
+    <string name="activity_left">%1$s left</string>
+    <string name="shared_leave">Leave shelf</string>
+    <string name="shared_delete">Delete shelf for everyone</string>
+    <string name="shared_leave_confirm">Leave “%1$s”?</string>
+    <string name="shared_delete_confirm">Delete “%1$s” for everyone?</string>
+    <string name="shared_gone">This shelf is no longer available.</string>
+    <string name="shared_offline">Offline — showing the last loaded state.</string>
+    <string name="shared_you">you</string>
+    <string name="match_like">I’m in</string>
+    <string name="match_pass">Pass</string>
+    <string name="match_its_a_match">It’s a match!</string>
+    <string name="match_everyone_wants">Everyone wants %1$s</string>
+    <string name="match_keep_going">Keep going</string>
+    <string name="match_done_title">All caught up</string>
+    <string name="match_done_body">Matches this round: %1$d</string>
+    <string name="match_back_to_shelf">Back to the shelf</string>
+    <string name="match_from_member">%1$s added this</string>
+    <string name="match_discover">Trending this week — swipe right to add it to the shelf</string>
+    <string name="match_failed">Couldn’t load the deck. Check your connection.</string>
+    <string name="roulette_shared_subtitle">Only what everyone wants</string>
+    <string name="roulette_shared_empty_title">No matches to spin yet</string>
+    <string name="roulette_shared_empty_body">Use Match so everyone can vote, then spin.</string>
+    <string name="settings_sharing">Sharing</string>
+    <string name="settings_sharing_delete">Delete my sharing data</string>
+    <string name="settings_sharing_delete_desc">Removes your sharing account, the shelves you created and your votes. Your personal library on this device is not affected.</string>
+    <string name="settings_sharing_delete_confirm">Delete sharing data?</string>
+    <plurals name="together_members">
+        <item quantity="one">%1$d member</item>
+        <item quantity="other">%1$d members</item>
+    </plurals>
+    <plurals name="shared_to_vote">
+        <item quantity="one">%1$d to vote</item>
+        <item quantity="other">%1$d to vote</item>
+    </plurals>
+
     <!-- Attribution -->
     <string name="attribution_tmdb">This product uses the TMDB API but is not endorsed or certified by TMDB.</string>
 </resources>

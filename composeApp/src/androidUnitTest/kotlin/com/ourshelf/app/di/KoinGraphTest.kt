@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import coil3.ImageLoader
 import com.ourshelf.app.core.Platform
+import com.ourshelf.app.data.cloud.SharedShelfRepository
 import com.ourshelf.app.data.image.PosterProcessor
 import com.ourshelf.app.data.prefs.UserPreferencesRepository
 import com.ourshelf.app.data.repository.CollectionRepository
@@ -47,5 +48,7 @@ class KoinGraphTest {
         assertNotNull(koin.get<MediaRepository>())
         assertNotNull(koin.get<CollectionRepository>())
         assertNotNull(koin.get<SearchRepository>())
+        // Paylaşılan raflar: yalnızca nesneler kurulur, ağ isteği yapılmaz.
+        assertNotNull(koin.get<SharedShelfRepository>())
     }
 }

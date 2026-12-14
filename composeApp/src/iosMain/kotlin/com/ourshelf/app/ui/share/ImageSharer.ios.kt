@@ -37,3 +37,13 @@ private fun topViewController(): UIViewController? {
     while (top?.presentedViewController != null) top = top.presentedViewController
     return top
 }
+
+@Composable
+actual fun rememberTextSharer(): TextSharer = remember {
+    TextSharer { text ->
+        val controller = UIActivityViewController(activityItems = listOf(text), applicationActivities = null)
+        val presenter = topViewController() ?: return@TextSharer
+        controller.popoverPresentationController?.sourceView = presenter.view
+        presenter.presentViewController(controller, animated = true, completion = null)
+    }
+}

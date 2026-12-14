@@ -35,6 +35,8 @@ val secretValues = mapOf(
     "FIREBASE_APP_ID_IOS" to secret("FIREBASE_APP_ID_IOS"),
     "FIREBASE_API_KEY_ANDROID" to secret("FIREBASE_API_KEY_ANDROID"),
     "FIREBASE_API_KEY_IOS" to secret("FIREBASE_API_KEY_IOS"),
+    // Yalnızca geliştirme: doluysa paylaşım özellikleri yerel Firebase Emulator'a bağlanır.
+    "FIREBASE_EMULATOR_HOST" to secret("FIREBASE_EMULATOR_HOST"),
     "VERSION_NAME" to appVersionName,
 )
 

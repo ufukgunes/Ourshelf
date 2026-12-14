@@ -4,7 +4,8 @@ rules_version = '2';
 // Kişisel kütüphane cihazdadır; buluta yalnızca paylaşılan raflar gelir.
 //
 // İlkeler
-// - Raf KURMAK yalnızca Ourshelf+ abonelerine açıktır (users/{uid}.plus == true; bu alanı yalnızca sunucu yazar).
+// - Raf KURMAK: erken erişim döneminde herkese açıktır (bkz. earlyAccess). Abonelik yayınlandığında yalnızca
+//   Ourshelf+ abonelerine açık olur (users/{uid}.plus == true; bu alanı yalnızca sunucu yazar).
 // - Rafa KATILMAK ücretsizdir ama geçerli ve süresi dolmamış bir davet kodu gerektirir.
 // - Bir rafın içeriğini yalnızca üyeleri okuyup yazabilir.
 
@@ -23,6 +24,16 @@ service cloud.firestore {
     function isPlus() {
       let path = /databases/$(database)/documents/users/$(uid());
       return exists(path) && get(path).data.get('plus', false) == true;
+    }
+
+    // Erken erişim: abonelik (Faz D) yayınlanana kadar paylaşılan raf kurmak ücretsizdir.
+    // Abonelik açıldığında bu "false" yapılır ve kurallar yeniden yayınlanır; başka değişiklik gerekmez.
+    function earlyAccess() {
+      return true;
+    }
+
+    function canCreateShelf() {
+      return earlyAccess() || isPlus();
     }
 
     function shelf(shelfId) {
@@ -53,7 +64,8 @@ service cloud.firestore {
       allow update: if signedIn() && uid() == userId
         && onlyChanges(['displayName'])
         && validName(request.resource.data.displayName);
-      allow delete: if false;
+      // "Verimi sil": kullanıcı kendi profilini kaldırabilir.
+      allow delete: if signedIn() && uid() == userId;
     }
 
     // ---- Davetler -------------------------------------------------------------------------------
@@ -75,8 +87,8 @@ service cloud.firestore {
     match /shelves/{shelfId} {
       allow read: if signedIn() && uid() in resource.data.memberUids;
 
-      // Kurmak: yalnızca Ourshelf+; kurucu tek üye olarak başlar.
-      allow create: if signedIn() && isPlus()
+      // Kurmak: erken erişimde herkes, sonrasında yalnızca Ourshelf+; kurucu tek üye olarak başlar.
+      allow create: if signedIn() && canCreateShelf()
         && request.resource.data.ownerUid == uid()
         && request.resource.data.memberUids == [uid()]
         && request.resource.data.memberNames.keys().hasOnly([uid()])
@@ -148,7 +160,9 @@ service cloud.firestore {
       match /activity/{eventId} {
         allow read: if isMember(shelfId);
         allow create: if isMember(shelfId) && request.resource.data.actorUid == uid();
-        allow update, delete: if false;
+        allow update: if false;
+        // Yalnızca raf sahibi temizleyebilir (raf silinirken).
+        allow delete: if signedIn() && uid() == shelf(shelfId).data.ownerUid;
       }
     }
   }

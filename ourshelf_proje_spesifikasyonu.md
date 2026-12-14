@@ -1,5 +1,7 @@
 # PROJE SPESİFİKASYONU: OURSHELF
 
+> **Revizyon 5 (2026-12-14):** İlk yayın **Android + iOS birlikte**; **eşleşme modu ilk sürüme alındı**; ilk sürümde paylaşım **erken erişim olarak ücretsiz** (abonelik TMDB ticari lisansından sonra açılır); bulut katmanı SDK yerine **REST + Ktor**. Ayrıntı: Bölüm 12.
+>
 > **Revizyon 3 (2026-11-18):** Uygulamanın adı **Unwind → Ourshelf** oldu. Odak, "kişisel boş zaman listesi"nden **"paylaşılabilir raflar"** konseptine kaydı. Mimari **Kotlin Multiplatform + Compose Multiplatform** (Android + iOS) olarak değişti. Önceki revizyonların notları için bkz. Bölüm 12.
 
 ---
@@ -40,12 +42,13 @@ Uygulamanın temel nesnesi **raf**tır. Film, dizi, kitap, oyun, albüm ve podca
 | | "WOW" UI: ambiyans ışığı, 3B tactile poster, shared element geçişleri, Finisher Stamp | ✅ (Android) |
 | | Raflar: oluşturma, düzenleme, sürükle-bırak sıralama | ✅ (Android) |
 | | Karar çarkı (Roulette), ISBN barkod okuyucu, Logbook + paylaşım kartı, paylaşım menüsünden ekleme | ✅ (Android; iOS paylaşım eklentisi bekliyor) |
-| | **Paylaşılan raflar:** davet bağlantısı, üyeler, birlikte ekle/çıkar | Faz C |
-| | **"Ben de varım 👍" oyları** + aktivite akışı | Faz C |
-| | **Ortak karar çarkı** (yalnızca herkesin istediği eserler) | Faz C |
-| | **Planla:** "Cuma 21:00 film gecesi" → herkese bildirim | Faz C |
-| | **Birlikte bitti:** FIN. mührü herkesin kütüphanesine, herkes kendi puanını verir | Faz C |
-| **İlk güncelleme** | Eşleşme modu (herkes kaydırır, ortak sağa kaydırılanlar "Eşleşme!") | Faz E |
+| | **Paylaşılan raflar:** davet bağlantısı/kodu, üyeler, birlikte ekle/çıkar | ✅ kod + otomatik test (cihazda iki telefonla deneme bekliyor) |
+| | **"Ben de varım 👍" / "bana göre değil" oyları** + aktivite akışı | ✅ aynı |
+| | **Eşleşme modu:** raftaki oylanmamış eserler + haftanın popülerleri kaydırılır; herkes "varım" deyince "Eşleşme!" | ✅ aynı |
+| | **Ortak karar çarkı** (yalnızca herkesin istediği, bitmemiş eserler) | ✅ aynı |
+| | **Birlikte bitti:** bitiren üye işaretler, eser kendi kütüphanesine de "bitti" olarak geçer | ✅ aynı |
+| | **Paylaşım verimi sil** (Ayarlar): hesabı, kurduğu rafları ve üyeliklerini siler — mağaza şartı | ✅ aynı |
+| **İlk güncelleme** | **Planla:** "Cuma 21:00 film gecesi" → herkese bildirim (FCM) | Faz D sonrası |
 | | Raf vitrini + "rafı kopyala" | Faz E |
 | | Ortak özet ("Bu ay birlikte 4 film, 1 kitap") | Faz E |
 | **Sonra** | Widget'lar, Drive yedeği, akıllı listeler, temalar, alternatif ikonlar (hepsi ücretsiz) | Faz E |
@@ -79,7 +82,7 @@ Uygulamanın temel nesnesi **raf**tır. Film, dizi, kitap, oyun, albüm ve podca
 | Eğim sensörü | `expect` | `TYPE_GAME_ROTATION_VECTOR` | CoreMotion |
 | Haptik | `expect` | `Vibrator` / `HapticFeedbackConstants` | `UIImpactFeedbackGenerator` |
 | Barkod | `expect` | ML Kit + CameraX | VisionKit / AVFoundation |
-| Bulut (Faz C) | GitLive firebase-kotlin-sdk (resmi KMP SDK yok) | Firebase Android SDK | Firebase iOS SDK |
+| Bulut (Faz C) | **Firebase REST API + Ktor** (Auth + Firestore; SDK yok, iki platformda aynı kod). Anlık dinleme yok: raf ekranı açıkken 8 sn'de bir `updatedAt` yoklanır | — | — |
 | Ödeme | RevenueCat `purchases-kmp` | | |
 | Widget | — | Jetpack Glance | WidgetKit (Swift) |
 
@@ -137,20 +140,21 @@ Tüm efektler sistemin "animasyonları kaldır" ayarına ve uygulama içi **Hare
 ### 8.2 Bulut (Firestore — yalnızca paylaşılan raflar, Faz C)
 ```
 shelves/{shelfId}
-  name, emoji, ownerUid, memberUids[], createdAt, updatedAt
-  invites/{token}            # tahmin edilemez token; süreli/tek kullanımlık olabilir
-  items/{externalId}         # eser bilgisinin anlık görüntüsü (title, posterUrl, mediaType, lengthValue...)
-    addedBy, addedAt, votes{uid: true}, completedBy{uid: completedAt}, position, deletedAt
-  plans/{planId}             # "Cuma 21:00" — itemId, scheduledAt, createdBy, rsvps{uid: yes/no}
-  activity/{eventId}         # "Ayşe Dune'u ekledi" (TTL ile temizlenir)
+  name, emoji, ownerUid, memberUids[] (en çok 10), memberNames{uid: ad}, updatedAt, joinToken
+  items/{itemId}             # eser bilgisinin anlık görüntüsü (externalId, title, posterUrl, mediaType, lengthValue...)
+    addedBy, addedAt, votes{uid: true=varım | false=bana göre değil}, completedBy{uid: completedAt}
+  activity/{eventId}         # "Ayşe Dune'u ekledi"
+invites/{token}              # tahmin edilemez token → shelfId, createdBy, expiresAt (süreli)
 users/{uid}
-  displayName, avatarInitials, fcmTokens[]
+  displayName, plus          # plus yalnızca sunucu tarafından yazılır
+# Sonra: shelves/{id}/plans/{planId}, users/{uid}.fcmTokens[]
 ```
 * **Kimlik:** Firebase Auth. Kişisel raf için giriş **gerekmez**. Paylaşımı ilk kez kullanınca **anonim hesap** oluşturulur ve yalnızca bir görünen ad istenir. Faz D'de bu hesap Google / Sign in with Apple ile **bağlanır** (veriler korunur, cihaz değişince kaybolmaz).
 * **Güvenlik kuralları:** Raf ve alt koleksiyonlarını yalnızca `memberUids` okur/yazar; katılım geçerli bir davet token'ı ile.
 * **Kötüye kullanım:** Firebase App Check (Play Integrity / App Attest) + bütçe uyarıları (Firestore'da sert harcama tavanı yoktur).
 * **Bildirimler:** FCM (iOS'ta APNs anahtarı ile). Planlar ve "yeni eser eklendi" için.
-* **Web:** Firebase Hosting'te hafif bir sayfa — davet bağlantısı açılır, uygulama yoksa rafı gösterir ve mağazaya yönlendirir; Faz E'de raf vitrini.
+* **Web:** Firebase Hosting'te hafif bir sayfa (`/j/<kod>`) — davet kodunu gösterir, "Ourshelf'te aç" düğmesi uygulamayı `ourshelf://j/<kod>` ile açar, kod kopyalanabilir. Mağaza bağlantıları yayından sonra eklenir; Faz E'de raf vitrini.
+* **Hesap silme:** Ayarlar → "Paylaşım verimi sil": kullanıcının kurduğu raflar içerikleriyle silinir, üye olduğu raflardan çıkarılır, profil ve Auth hesabı silinir (App Store 5.1.1(v) / Play hesap silme şartı).
 
 ### 8.3 Tahmini Bulut Maliyeti
 Varsayım: aktif çift/grup başına günde ~240 okuma, ~10 yazma. Ücretsiz kota: 50k okuma + 20k yazma/gün, 1 GiB. Ücretli: ~0,03 $/100k okuma, ~0,09 $/100k yazma.
@@ -193,6 +197,7 @@ Auth (≤50k MAU) ve Hosting ücretsiz katmanda. Ek sabit giderler: Apple Develo
 
 * **Davet edilen herkes ücretsiz katılır** ve paylaşılan rafı tam kullanır; bir abonelik bütün grubu kapsar (çiftlerde yalnızca biri öder).
 * **Fiyat:** Aylık **0,99 $** · Yıllık **7,99 $**. Bölgesel fiyatlandırma (TR vb.) mağaza üzerinden. Sunucu maliyeti sürekli olduğu için ömür boyu paket yok. Reklam yok.
+* **Erken erişim (ilk sürüm):** Abonelik henüz satılmıyor; paylaşılan raf kurmak **herkese ücretsiz** (kurallarda `earlyAccess()` = true). Sebep: TMDB'nin ücretsiz lisansı ticari kullanımı kapsamıyor; ticari anlaşma netleşmeden para alınmayacak. Abonelik açıldığında erken erişimde kurulan raflar çalışmaya devam eder, yalnızca **yeni** raf kurmak abonelik ister.
 * **Zorlama sunucuda:** Abonelik durumu RevenueCat → (resmi Firebase eklentisi) → Firestore `users/{uid}.plus`. Güvenlik kuralları paylaşılan raf **oluşturmayı** yalnızca `plus == true` kullanıcılara izin verir; istemci bu alanı yazamaz. Böylece değiştirilmiş bir uygulama da kilidi aşamaz.
 
 ## 11. Yol Haritası
@@ -210,17 +215,27 @@ Auth (≤50k MAU) ve Hosting ücretsiz katmanda. Ek sabit giderler: Apple Develo
     ISBN barkod okuyucu (Android: CameraX + ML Kit, iOS: AVFoundation), Android paylaşım hedefi (IMDb/TMDB/ISBN/serbest metin).
   * Arama kalitesi: IGDB popülerlik sıralaması, ana hikâye süresi, OpenLibrary tekrar birleştirme, tür normalleştirme.
   * *Ertelendi:* iOS Share Extension (ayrı Swift hedefi gerektirir) — Faz C/D'de.
-* **Faz C — "Bizim Raf":**
-  * Firebase (anonim Auth, Firestore) — yapılandırma `local.properties`'ten koda üretilir (google-services.json / plist gerekmez).
-  * Firestore veri modeli + **güvenlik kuralları** (üyelik, davet, `plus` zorlaması) + Firebase Emulator ile kural testleri.
-  * Paylaşılan raf oluşturma, davet bağlantısı, katılma, birlikte ekleme/çıkarma, "ben de varım" oyları, aktivite akışı, ortak karar çarkı, birlikte bitti.
-  * Planlar + bildirimler (FCM), App Check, web'den katılım sayfası (Hosting), "verimi sil" — Faz C'nin ikinci yarısı.
-* **Faz D — Yayın:** RevenueCat + paywall (yalnızca paylaşım özellikleri) + Firebase eklentisiyle sunucu tarafı abonelik, Google / Apple hesap bağlama, iOS Share Extension, gizlilik politikası (KVKK/GDPR), Data Safety / App Privacy formları, TMDB ticari şartları, R8, Baseline Profiles, mağaza görselleri, kapalı test (Play: 12 test kullanıcısı/14 gün), TestFlight → **Android + iOS ilk yayın**.
-* **Faz E — Büyüme:** Eşleşme modu, raf vitrini + kopyalama, ortak özet, widget'lar (Glance + WidgetKit), Drive/iCloud yedeği, akıllı listeler, temalar (yerel olanlar ücretsiz).
+* **Faz C — "Bizim Raf":** ✅ *Kod tamam (2026-12-14); otomatik testler geçiyor, iki gerçek telefonla deneme bekliyor*
+  * Firebase (anonim Auth, Firestore) REST ile — yapılandırma `local.properties`'ten koda üretilir (google-services.json / plist gerekmez).
+  * Firestore veri modeli + **güvenlik kuralları** (üyelik, davet, erken erişim / `plus` zorlaması) + Firebase Emulator ile kural testleri ve uçtan uca istemci testi (CI'da).
+  * Paylaşılan raf oluşturma, davet bağlantısı, katılma, birlikte ekleme/çıkarma, oylar, aktivite akışı, **eşleşme modu**, ortak karar çarkı, birlikte bitti, "paylaşım verimi sil", davet sayfası (Hosting).
+* **Faz D — Yayın (Android + iOS birlikte):**
+  * *Mağaza şartları:* imzalı sürüm (Android keystore / iOS sertifika), uygulama ikonu, gizlilik politikası (KVKK/GDPR), Data Safety / App Privacy formları, mağaza görselleri, R8, Baseline Profiles.
+  * *Test kanalları:* Play kapalı test (yeni kişisel hesaplarda 12 test kullanıcısı / 14 gün şartı) ve TestFlight (CI'dan otomatik yükleme) — ikisi paralel yürür.
+  * *İlk sürümden sonra:* RevenueCat + paywall + sunucu tarafı abonelik (TMDB ticari şartları netleşince), Google / Apple hesap bağlama, planlar + bildirimler (FCM), App Check, iOS Share Extension.
+* **Faz E — Büyüme:** Raf vitrini + kopyalama, ortak özet, widget'lar (Glance + WidgetKit), Drive/iCloud yedeği, akıllı listeler, temalar (yerel olanlar ücretsiz).
 
 ---
 
 ## 12. Revizyon Notları
+
+**Revizyon 5 (2026-12-14)**
+1. Yayın stratejisi: iOS, Android'in **yanına** alındı; iki mağaza birlikte hedefleniyor (Play kapalı test + TestFlight paralel).
+2. **Eşleşme modu** Faz E'den ilk sürüme çekildi (rakiplerin ana özelliği; bizde tüm medya türleriyle ve rafa bağlı). Planlar + bildirimler ilk güncellemeye kaydı.
+3. İlk sürümde paylaşım **erken erişim olarak ücretsiz**; abonelik TMDB ticari lisansı netleşince açılır (Bölüm 10).
+4. Bulut katmanı: GitLive SDK denendi, bırakıldı → **Firebase REST + Ktor** (tek kod, iOS'ta CocoaPods/SPM bağımlılığı yok). Bedeli: anlık dinleme yerine yoklama.
+5. Oy modeli: `votes{uid: true|false}` — "bana göre değil" de kaydedilir ki eşleşme modunda aynı eser tekrar sorulmasın.
+6. Hesap silme ("Paylaşım verimi sil") ilk sürüme alındı (mağaza şartı).
 
 **Revizyon 4 (2026-11-19)**
 1. Gelir modeli: tüm yerel özellikler ücretsiz ve sınırsız; abonelik yalnızca sunucu kullanan paylaşım özellikleri için (0,99 $/ay, 7,99 $/yıl). Kurmak ücretli, katılmak ücretsiz. Drive/iCloud yedeği ücretsiz.
