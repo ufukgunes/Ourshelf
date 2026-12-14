@@ -40,6 +40,9 @@ val secretValues = mapOf(
     "VERSION_NAME" to appVersionName,
 )
 
+// Mağazaya her yüklemede artması gerekir; CI'da VERSION_CODE ortam değişkeniyle verilir.
+val appVersionCode = secret("VERSION_CODE").toIntOrNull() ?: 1
+
 val generateSecrets by tasks.registering {
     val outputDir = layout.buildDirectory.dir("generated/secrets/kotlin")
     inputs.property("values", secretValues)
@@ -165,9 +168,23 @@ android {
         applicationId = "com.ourshelf.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
+        versionCode = appVersionCode
         versionName = appVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        // Yayın (yükleme) imzası. Değerler local.properties'ten (yerel) ya da ortam değişkenlerinden (CI) gelir;
+        // anahtar deposu ve parolalar repoya girmez. Tanımlı değilse release sürümü imzasız derlenir.
+        val storePath = secret("RELEASE_STORE_FILE")
+        if (storePath.isNotEmpty() && rootProject.file(storePath).exists()) {
+            create("release") {
+                storeFile = rootProject.file(storePath)
+                storePassword = secret("RELEASE_STORE_PASSWORD")
+                keyAlias = secret("RELEASE_KEY_ALIAS")
+                keyPassword = secret("RELEASE_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -176,8 +193,9 @@ android {
             versionNameSuffix = "-debug"
         }
         release {
-            // R8 Faz D'de (yayın hazırlığı) açılacak.
+            // R8 henüz kapalı: küçültme kuralları gerçek cihazda doğrulanmadan açılmayacak.
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 

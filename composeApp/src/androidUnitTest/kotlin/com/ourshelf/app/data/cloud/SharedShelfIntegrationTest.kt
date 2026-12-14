@@ -123,6 +123,12 @@ class SharedShelfIntegrationTest {
         assertEquals(bobsShelf, alice.join(bob.createInvite(bobsShelf), "Alice"))
         assertEquals(2, alice.myShelves().size)
         val aliceUid = aliceAuth.currentUid()!!
+        // Alice, Bob'un rafındaki bir esere oy verir ve bitirdiğini işaretler.
+        bob.addItem(bobsShelf, dune, "Bob")
+        val bobsItem = alice.items(bobsShelf).single()
+        alice.setVote(bobsShelf, bobsItem.id, true)
+        alice.markCompleted(bobsShelf, bobsItem, "Alice")
+        assertTrue(aliceUid in bob.items(bobsShelf).single().completedBy)
 
         alice.deleteAccount()
 
@@ -133,6 +139,11 @@ class SharedShelfIntegrationTest {
         assertEquals(listOf(bobAuth.currentUid()), remaining.members.map { it.uid })
         assertFalse(aliceUid in remaining.members.map { it.uid })
         assertEquals(listOf(bobsShelf), bob.myShelves().map { it.id })
+        // Başkasının rafında Alice'in oyu ve bitirme işareti de kalmaz.
+        val scrubbed = bob.items(bobsShelf).single()
+        assertEquals(setOf(bobAuth.currentUid()), scrubbed.votes)
+        assertTrue(scrubbed.passes.isEmpty())
+        assertTrue(scrubbed.completedBy.isEmpty())
     }
 
     @Test

@@ -185,6 +185,8 @@ class SharedShelfRepository(
 
     suspend fun leave(shelfId: String, myName: String) {
         val uid = myUid()
+        // Üyelik bitmeden önce: kurallar yalnızca üyelerin eserlere yazmasına izin verir.
+        clearMyMarks(shelfId, uid)
         logActivity(shelfId, ActivityType.LEFT, myName, null)
         firestore.commit(
             listOf(
@@ -196,6 +198,31 @@ class SharedShelfRepository(
                 ),
             ),
         )
+    }
+
+    /**
+     * Raftaki eserlerden oylarımı ve "bitirdim" işaretlerimi siler; ayrılan üyenin izi kalmaz.
+     * Araya başka bir üyenin silme işlemi girerse toplu yazma reddedilir; güncel listeyle bir kez daha denenir.
+     */
+    private suspend fun clearMyMarks(shelfId: String, uid: String) {
+        suspend fun attempt() {
+            items(shelfId)
+                .filter { uid in it.votes || uid in it.passes || uid in it.completedBy }
+                .map { item ->
+                    FsWrite.Set(
+                        path = "shelves/$shelfId/items/${item.id}",
+                        mask = listOf("votes.$uid", "completedBy.$uid"),
+                        mustExist = true,
+                    )
+                }
+                .chunked(DELETE_BATCH)
+                .forEach { firestore.commit(it) }
+        }
+        try {
+            attempt()
+        } catch (e: CloudException) {
+            attempt()
+        }
     }
 
     /** Rafı içeriğiyle birlikte siler (yalnızca sahibi). */

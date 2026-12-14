@@ -29,9 +29,22 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: firebase/package-lock.json
       - run: chmod +x gradlew
-      - name: Common code check + unit tests + debug APK
-        run: ./gradlew :composeApp:compileCommonMainKotlinMetadata :composeApp:testDebugUnitTest :composeApp:assembleDebug --stacktrace
+      - run: npm ci --no-audit --no-fund
+        working-directory: firebase
+      # Testler Auth + Firestore emülatörleri açıkken çalışır; böylece paylaşılan raf akışı (gerçek istemci kodu,
+      # Ktor + REST) uçtan uca denenir. Son satır, bu testlerin sessizce atlanmadığını doğrular.
+      - name: Common code check + unit tests (with Firebase emulators) + debug APK
+        working-directory: firebase
+        run: >-
+          npx firebase emulators:exec --only firestore,auth --project demo-ourshelf
+          "cd .. && ./gradlew :composeApp:compileCommonMainKotlinMetadata :composeApp:testDebugUnitTest :composeApp:assembleDebug --stacktrace
+          && grep -q 'skipped=\"0\"' composeApp/build/test-results/testDebugUnitTest/TEST-com.ourshelf.app.data.cloud.SharedShelfIntegrationTest.xml"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -43,9 +56,9 @@ jobs:
           path: composeApp/build/outputs/apk/debug/*.apk
 
   firestore-rules:
-    name: Firebase — rules + shared shelf flow (emulator)
+    name: Firestore rules — emulator tests
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: firebase
@@ -62,14 +75,6 @@ jobs:
           cache-dependency-path: firebase/package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: npm run test:rules
-      # Uygulamanın gerçek istemci kodu (Ktor + REST) Auth ve Firestore emülatörlerine karşı uçtan uca denenir.
-      - uses: gradle/actions/setup-gradle@v4
-      - run: chmod +x ../gradlew
-      - name: Shared shelf flow against Auth + Firestore emulators
-        run: >-
-          npx firebase emulators:exec --only firestore,auth --project demo-ourshelf
-          "cd .. && ./gradlew :composeApp:testDebugUnitTest --tests '*SharedShelfIntegrationTest*' --stacktrace
-          && grep -q 'skipped=\"0\"' composeApp/build/test-results/testDebugUnitTest/TEST-com.ourshelf.app.data.cloud.SharedShelfIntegrationTest.xml"
 
   ios:
     name: iOS — test + simulator screenshot
