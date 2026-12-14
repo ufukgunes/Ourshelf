@@ -29,6 +29,12 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
+      # Robolectric, Android çalışma zamanını ilk testte Maven Central'dan indirir; indirme ara sıra reddediliyor
+      # (429). Önbellek sayesinde yalnızca ilk çalıştırmada indirilir.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml', 'composeApp/src/androidUnitTest/resources/robolectric.properties') }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
