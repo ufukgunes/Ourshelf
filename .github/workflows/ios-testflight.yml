@@ -1,0 +1,119 @@
+name: iOS TestFlight
+
+# Uygulamayı imzalar ve TestFlight'a yükler. Yalnızca elle başlatılır: Actions → iOS TestFlight → Run workflow.
+#
+# DİKKAT: Bu akış henüz gerçek bir Apple Developer hesabıyla denenmedi; ilk çalıştırmada ayar gerekebilir.
+#
+# Gerekli repo secret'ları (Settings → Secrets and variables → Actions):
+#   APPLE_TEAM_ID         — Apple Developer → Membership → Team ID
+#   APPSTORE_KEY_ID       — App Store Connect → Users and Access → Integrations → App Store Connect API (Admin rolü)
+#   APPSTORE_ISSUER_ID    — aynı sayfadaki Issuer ID
+#   APPSTORE_PRIVATE_KEY  — indirilen AuthKey_XXXX.p8 dosyasının tüm içeriği
+#   Uygulama yapılandırması: TMDB_API_KEY, IGDB_PROXY_KEY, FIREBASE_PROJECT_ID, FIREBASE_SENDER_ID,
+#                            FIREBASE_APP_ID_IOS, FIREBASE_API_KEY_IOS
+# Ön koşul: App Store Connect'te com.ourshelf.app paket kimliğiyle bir uygulama kaydı açılmış olmalı.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ios-testflight
+  cancel-in-progress: false
+
+jobs:
+  testflight:
+    name: Archive + upload to TestFlight
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPSTORE_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+      APPSTORE_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+      APPSTORE_PRIVATE_KEY: ${{ secrets.APPSTORE_PRIVATE_KEY }}
+    steps:
+      - name: Check signing secrets
+        run: |
+          for name in APPLE_TEAM_ID APPSTORE_KEY_ID APPSTORE_ISSUER_ID APPSTORE_PRIVATE_KEY; do
+            if [ -z "${!name}" ]; then echo "::error::Missing repository secret: $name"; missing=1; fi
+          done
+          [ -z "$missing" ]
+
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+      - run: chmod +x gradlew
+
+      # Gradle, Xcode'un içinden çalışır; değerler ortam değişkeni yerine dosyadan okunur ki kaybolmasın.
+      - name: Write app configuration
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          IGDB_PROXY_URL: ${{ secrets.IGDB_PROXY_URL || 'https://ourshelf-igdb.ourshelf.workers.dev/' }}
+          IGDB_PROXY_KEY: ${{ secrets.IGDB_PROXY_KEY }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}
+          FIREBASE_APP_ID_IOS: ${{ secrets.FIREBASE_APP_ID_IOS }}
+          FIREBASE_API_KEY_IOS: ${{ secrets.FIREBASE_API_KEY_IOS }}
+        run: |
+          for name in TMDB_API_KEY IGDB_PROXY_URL IGDB_PROXY_KEY FIREBASE_PROJECT_ID FIREBASE_SENDER_ID FIREBASE_APP_ID_IOS FIREBASE_API_KEY_IOS; do
+            printf '%s=%s\n' "$name" "${!name}" >> local.properties
+          done
+          if [ -z "$FIREBASE_PROJECT_ID" ] || [ -z "$FIREBASE_API_KEY_IOS" ]; then
+            echo "::warning::Firebase secrets are missing: shared shelves will be disabled in this build."
+          fi
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          cd iosApp && xcodegen generate
+
+      - name: Write App Store Connect API key
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s' "$APPSTORE_PRIVATE_KEY" > "$RUNNER_TEMP/keys/AuthKey_${APPSTORE_KEY_ID}.p8"
+
+      - name: Archive (Release, signed)
+        run: |
+          xcodebuild archive \
+            -project iosApp/Ourshelf.xcodeproj -scheme Ourshelf -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Ourshelf.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${APPSTORE_KEY_ID}.p8" \
+            -authenticationKeyID "$APPSTORE_KEY_ID" \
+            -authenticationKeyIssuerID "$APPSTORE_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" | tail -80
+
+      - name: Upload to TestFlight
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Ourshelf.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${APPSTORE_KEY_ID}.p8" \
+            -authenticationKeyID "$APPSTORE_KEY_ID" \
+            -authenticationKeyIssuerID "$APPSTORE_ISSUER_ID" | tail -40
+
+      - name: Remove API key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"
